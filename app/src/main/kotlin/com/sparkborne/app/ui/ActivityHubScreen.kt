@@ -16,6 +16,7 @@ import com.sparkborne.game.model.GameState
 fun ActivityTabScreen(
     state: GameState,
     errorMessage: String?,
+    healthConnectLinked: Boolean = false,
     onStartActivity: (String) -> Unit,
     onStopActivity: () -> Unit,
     onCancelTravel: () -> Unit,
@@ -28,6 +29,9 @@ fun ActivityTabScreen(
     onClearFinishedDelve: () -> Unit,
     onSpendBankedStepsOnDelve: () -> Unit,
     onOpenMap: () -> Unit,
+    onIntroAction: () -> Unit = {},
+    onOpenSync: () -> Unit = {},
+    onOpenGuide: () -> Unit = {},
 ) {
     val actions = QuestActions(
         startActivity = onStartActivity,
@@ -42,6 +46,9 @@ fun ActivityTabScreen(
         clearFinishedDelve = onClearFinishedDelve,
         spendOnDelve = onSpendBankedStepsOnDelve,
         openMap = onOpenMap,
+        introAction = onIntroAction,
+        openSync = onOpenSync,
+        openGuide = onOpenGuide,
     )
     val monster = state.activeMonster
     val companion: (@Composable (Dp) -> Unit)? = if (monster != null) {
@@ -50,5 +57,11 @@ fun ActivityTabScreen(
         null
     }
     val sprites = QuestSprites(companion = companion)
-    QuestHubScreen(state = state, errorMessage = errorMessage, actions = actions, sprites = sprites)
+    QuestHubScreen(
+        state = state,
+        errorMessage = errorMessage,
+        actions = actions,
+        sprites = sprites,
+        healthConnectLinked = healthConnectLinked,
+    )
 }

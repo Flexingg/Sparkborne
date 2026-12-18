@@ -523,6 +523,8 @@ object GameCatalog {
         }
     }
 
+    const val STARTER_STEPS = 1_500
+
     fun initialGameState(): GameState {
         return GameState(
             player = PlayerState(
@@ -531,6 +533,7 @@ object GameCatalog {
                 gold = 50,
                 emberShards = 5,
                 ironOre = 10,
+                savedSteps = STARTER_STEPS,
                 equippedWeaponId = "wpn_iron_greatsword",
                 equippedArmor = mapOf(ArmorSlot.CHEST to "arm_scout_tunic"),
                 attunedSpellIds = listOf("spl_spark_bolt"),
@@ -541,7 +544,7 @@ object GameCatalog {
             monsters = emptyList(),
             activeMonsterId = null,
             eggs = emptyList(),
-            recentLog = listOf("You awaken in Emberhearth Outpost at Level 0. Sync SparkyFitness and follow the Intro Quest to claim your first Monster Egg!"),
+            recentLog = listOf("Welcome to Emberhearth! Spend your starter reserves on a Town Task, then clear 'The Ember Nest' to claim your first Monster Egg."),
         )
     }
 }

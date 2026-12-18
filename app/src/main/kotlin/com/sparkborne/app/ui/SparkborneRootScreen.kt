@@ -68,7 +68,6 @@ fun SparkborneRootScreen(
     val game = state.gameState
 
     val alertCount = buildList {
-        if (!game.introQuest.isComplete) add("intro")
         if (state.availableUpdate != null) add("update")
         if (state.errorMessage != null) add("error")
     }.size
@@ -116,6 +115,7 @@ fun SparkborneRootScreen(
                 SparkborneTab.ACTIVITY -> ActivityTabScreen(
                     state = game,
                     errorMessage = state.errorMessage,
+                    healthConnectLinked = state.healthConnectStatus.hasAnyReadPermission,
                     onStartActivity = viewModel::startActivity,
                     onStopActivity = viewModel::stopActivity,
                     onCancelTravel = viewModel::cancelTravel,
@@ -128,6 +128,9 @@ fun SparkborneRootScreen(
                     onClearFinishedDelve = viewModel::clearFinishedExpedition,
                     onSpendBankedStepsOnDelve = viewModel::spendBankedStepsOnDelve,
                     onOpenMap = { viewModel.selectTab(SparkborneTab.WORLD) },
+                    onIntroAction = viewModel::handleIntroQuestAction,
+                    onOpenSync = { viewModel.selectTab(SparkborneTab.SYNC) },
+                    onOpenGuide = viewModel::openSparkpedia,
                 )
 
                 SparkborneTab.INVENTORY -> InventoryTabScreen(

@@ -111,7 +111,25 @@ fun BagScreen(state: GameState, errorMessage: String?, actions: HeroActions, ini
 
             BagGrid(state, entries, open)
 
-            Workshop(state, open)
+            val showWorkshop = p.level >= 1 || p.materials.values.any { it > 0 } || p.consumables.values.any { it > 0 }
+            if (showWorkshop) {
+                Workshop(state, open)
+            } else {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .pixelFrame(fill = Color(0xFF1A1722), edge = colors.pixelBorderBright, style = FrameStyle.PLATE, unit = 2.dp)
+                        .padding(12.dp),
+                ) {
+                    Text8(
+                        "⚗ CAULDRON WORKSHOP · Complete Town Tasks on the Play tab to gather materials and unlock brewing.",
+                        size = 10.sp,
+                        color = colors.textMuted,
+                        align = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
             Spacer(Modifier.height(24.dp))
         }
         inspect?.let { current ->

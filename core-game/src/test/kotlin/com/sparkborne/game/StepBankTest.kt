@@ -27,7 +27,9 @@ class StepBankTest {
 
     @Test
     fun `idle synced steps bank automatically and can be spent on travel, activities, and delves`() {
-        var state = GameCatalog.initialGameState()
+        var state = GameCatalog.initialGameState().let {
+            it.copy(player = it.player.copy(savedSteps = 0))
+        }
 
         // Sync 12,000 steps while idle -> banks into savedSteps
         val snap = TelemetryNormalizer.normalize(
@@ -63,7 +65,9 @@ class StepBankTest {
 
     @Test
     fun `live phone pedometer steps reconcile with Garmin syncs without double-counting`() {
-        var state = GameCatalog.initialGameState()
+        var state = GameCatalog.initialGameState().let {
+            it.copy(player = it.player.copy(savedSteps = 0))
+        }
         val date = "2026-11-22"
 
         // 1. Live phone pedometer counts 3,000 steps instantaneously

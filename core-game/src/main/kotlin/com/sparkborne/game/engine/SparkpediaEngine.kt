@@ -27,18 +27,28 @@ object SparkpediaEngine {
             }
         }
 
-        // Always unlocked starter guides
+        // Core starter guides (deeper guides unlock progressively as you play)
         unlock("guide_welcome")
         unlock("guide_step_bank")
-        unlock("guide_skills_chests")
-        unlock("guide_collectibles_museum")
-        unlock("guide_toolbelt_gearsets")
-        unlock("guide_crafting_consumables")
-        unlock("guide_while_away")
         unlock("guide_health_connect")
-        unlock("guide_eastern_frontier")
         unlock("loc_emberhearth")
         unlock("keeper_ember")
+
+        if (state.player.level >= 1 || state.player.skillXp.values.any { it > 0 }) {
+            unlock("guide_skills_chests")
+        }
+        if (state.player.discoveredCollectibleIds.isNotEmpty() || state.player.level >= 2) {
+            unlock("guide_collectibles_museum")
+        }
+        if (state.player.ownedToolIds.isNotEmpty() || state.player.gearSets.isNotEmpty() || state.player.level >= 1) {
+            unlock("guide_toolbelt_gearsets")
+        }
+        if (state.player.materials.values.any { it > 0 } || state.player.consumables.values.any { it > 0 } || state.player.level >= 1) {
+            unlock("guide_crafting_consumables")
+        }
+        if (state.pendingAwaySummary != null || state.processedDateHashes.isNotEmpty()) {
+            unlock("guide_while_away")
+        }
 
         // Telemetry & lifting unlocks
         if (state.processedDateHashes.isNotEmpty()) {
@@ -69,6 +79,7 @@ object SparkpediaEngine {
             townToKeeper[locId]?.let(::unlock)
             if (locId in frontierIds) {
                 unlock("act_guide_frontier_skills")
+                unlock("guide_eastern_frontier")
             }
         }
 
@@ -117,8 +128,8 @@ object SparkpediaEngine {
     fun onTelemetrySynced(state: GameState): GameState {
         val next = if (state.introQuest.currentStep == IntroQuestStep.SYNC_SPARKY) {
             state.copy(
-                introQuest = state.introQuest.copy(currentStep = IntroQuestStep.VISIT_EMBERHEARTH),
-                recentLog = (listOf("Intro Quest: Telemetry attuned! Next, visit Bram Ironbrow's Shop in Emberhearth.") + state.recentLog).take(30),
+                introQuest = state.introQuest.copy(currentStep = IntroQuestStep.START_FIRST_ACTIVITY),
+                recentLog = (listOf("Fitness data synced! Start a Town Task in Emberhearth to earn your first loot.") + state.recentLog).take(30),
             )
         } else {
             state
@@ -130,7 +141,7 @@ object SparkpediaEngine {
         val next = if (state.introQuest.currentStep == IntroQuestStep.VISIT_EMBERHEARTH) {
             state.copy(
                 introQuest = state.introQuest.copy(currentStep = IntroQuestStep.START_FIRST_ACTIVITY),
-                recentLog = (listOf("Intro Quest: Met Bram Ironbrow! Next, start a Town Activity in Emberhearth.") + state.recentLog).take(30),
+                recentLog = (listOf("Met Bram Ironbrow! Start a Town Task in Emberhearth to earn your first loot.") + state.recentLog).take(30),
             )
         } else {
             state
@@ -139,10 +150,11 @@ object SparkpediaEngine {
     }
 
     fun onStartedActivity(state: GameState): GameState {
-        val next = if (state.introQuest.currentStep == IntroQuestStep.START_FIRST_ACTIVITY) {
+        val step = state.introQuest.currentStep
+        val next = if (step == IntroQuestStep.SYNC_SPARKY || step == IntroQuestStep.VISIT_EMBERHEARTH || step == IntroQuestStep.START_FIRST_ACTIVITY) {
             state.copy(
                 introQuest = state.introQuest.copy(currentStep = IntroQuestStep.ACCEPT_INTRO_QUEST),
-                recentLog = (listOf("Intro Quest: Activity started! Now accept 'The Ember Nest' delve to claim your first Monster Egg.") + state.recentLog).take(30),
+                recentLog = (listOf("Task started! Next, enter 'The Ember Nest' delve to claim your first Monster Egg.") + state.recentLog).take(30),
             )
         } else {
             state

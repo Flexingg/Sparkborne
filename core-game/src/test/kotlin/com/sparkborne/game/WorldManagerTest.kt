@@ -15,7 +15,9 @@ class WorldManagerTest {
 
     @Test
     fun `walking steps completes travel and unlocks destination town`() {
-        var state = GameCatalog.initialGameState()
+        var state = GameCatalog.initialGameState().let {
+            it.copy(player = it.player.copy(savedSteps = 0))
+        }
         assertEquals("loc_emberhearth", state.currentLocationId)
 
         // Start traveling to Verdant Crossing (3500 steps)

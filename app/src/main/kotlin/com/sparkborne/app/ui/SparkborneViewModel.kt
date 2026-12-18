@@ -32,14 +32,14 @@ import java.time.LocalDate
 enum class SparkborneTab(val label: String, val badge: String, val showInBottomBar: Boolean) {
     WORLD("Map", "🗺", false),
     HERO("Profile", "🛡", false),
-    ACTIVITY("Activity", "🏃", true),
-    INVENTORY("Inventory", "🎒", true),
+    ACTIVITY("Play", "⚔", true),
+    INVENTORY("Pack", "🎒", true),
     MONSTERS("Beasts", "🐉", true),
-    SYNC("Settings", "⚙", true),
+    SYNC("Sync", "⚙", true),
 }
 
 data class SparkborneUiState(
-    val selectedTab: SparkborneTab = SparkborneTab.WORLD,
+    val selectedTab: SparkborneTab = SparkborneTab.ACTIVITY,
     val selectedTheme: SparkborneThemeId = SparkborneThemeId.EMBER_OBSIDIAN,
     val selectedSplash: SplashStyleId = SplashStyleId.TWILIGHT_CITADEL,
     val showSplash: Boolean = true,
@@ -351,8 +351,10 @@ class SparkborneViewModel(application: Application) : AndroidViewModel(applicati
 
             // 1. Instant local Health Connect pull first (steps, sleep, hydration, nutrition, weight)
             var hcSummary = ""
+            var hcGranted = false
             runCatching {
                 val hcStatus = healthConnectReader.getStatus()
+                hcGranted = hcStatus.hasAnyReadPermission
                 _uiState.update { it.copy(healthConnectStatus = hcStatus) }
                 if (hcStatus.hasAnyReadPermission) {
                     val readings = healthConnectReader.readRange(startDate, endDate)
@@ -364,12 +366,28 @@ class SparkborneViewModel(application: Application) : AndroidViewModel(applicati
                             .sortedByDescending { it.date }
                         val trend = BodyweightTrendCalculator.calculate(allSnaps, endDate)
                         gameRepository.applySyncedTelemetry(hcRes.snapshots, hcRes.deltas, trend)
-                        hcSummary = "HC ${hcRes.updatedDays}d · "
+                        hcSummary = "Health Connect synced ${hcRes.snapshots.size}d"
                     }
                 }
             }
 
-            // 2. SparkyFitness backup & Liftosaur lifting / goals sync
+            // 2. Optional SparkyFitness cloud relay (skip cleanly if not configured)
+            if (config.validate().isFailure) {
+                _uiState.update {
+                    it.copy(
+                        isSyncing = false,
+                        statusMessage = when {
+                            hcSummary.isNotEmpty() -> hcSummary
+                            hcGranted -> "Health Connect checked — you're up to date!"
+                            else -> "Connect Health Connect in the Sync tab to auto-import steps, sleep & water."
+                        },
+                        errorMessage = null,
+                        selectedTab = if (!hcGranted && hcSummary.isEmpty()) SparkborneTab.SYNC else it.selectedTab,
+                    )
+                }
+                return@launch
+            }
+
             telemetryRepository.syncRange(config, startDate, endDate, triggerUpstreamProviders = true)
                 .onSuccess { result ->
                     val allSnapshots = (_uiState.value.snapshots + result.snapshots)
@@ -382,12 +400,13 @@ class SparkborneViewModel(application: Application) : AndroidViewModel(applicati
                         deltas = result.deltas,
                         trend = trend,
                     )
+                    val hcPrefix = if (hcSummary.isNotEmpty()) "$hcSummary · " else ""
                     val providerText = result.providerSync?.shortSummary()?.let { "$it · " }.orEmpty()
                     val eventSummary = if (events.isNotEmpty()) " · ${events.size} game update(s)" else ""
                     _uiState.update {
                         it.copy(
                             isSyncing = false,
-                            statusMessage = "${hcSummary}${providerText}Synced ${result.snapshots.size}d (${result.updatedDays} updated)$eventSummary",
+                            statusMessage = "${hcPrefix}${providerText}Synced ${result.snapshots.size}d (${result.updatedDays} updated)$eventSummary",
                             errorMessage = null,
                             selectedDate = endDate.toString(),
                         )
@@ -397,8 +416,8 @@ class SparkborneViewModel(application: Application) : AndroidViewModel(applicati
                     _uiState.update {
                         it.copy(
                             isSyncing = false,
-                            statusMessage = if (hcSummary.isNotEmpty()) "${hcSummary}Sparky offline (using local Health Connect)" else null,
-                            errorMessage = ex.message ?: "Sync failed",
+                            statusMessage = if (hcSummary.isNotEmpty()) "$hcSummary (SparkyFitness offline)" else null,
+                            errorMessage = if (hcSummary.isNotEmpty()) null else (ex.message ?: "Sync failed"),
                         )
                     }
                 }
@@ -640,20 +659,25 @@ class SparkborneViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun handleIntroQuestAction() {
-        val step = _uiState.value.gameState.introQuest.currentStep
-        when (step) {
-            com.sparkborne.game.model.IntroQuestStep.SYNC_SPARKY -> {
-                if (_uiState.value.baseUrl.isBlank() || _uiState.value.apiKey.isBlank()) {
-                    selectTab(SparkborneTab.SYNC)
-                } else {
-                    syncDays(1)
-                }
-            }
+        val game = _uiState.value.gameState
+        when (game.introQuest.currentStep) {
+            com.sparkborne.game.model.IntroQuestStep.SYNC_SPARKY,
             com.sparkborne.game.model.IntroQuestStep.VISIT_EMBERHEARTH,
             com.sparkborne.game.model.IntroQuestStep.START_FIRST_ACTIVITY,
-            -> selectTab(SparkborneTab.WORLD)
+            -> {
+                selectTab(SparkborneTab.ACTIVITY)
+                if (game.activeActivity == null) {
+                    val starterActivityId = com.sparkborne.game.catalog.WorldCatalog
+                        .locationById(game.currentLocationId)
+                        .activities
+                        .firstOrNull()?.id ?: "act_ember_mining"
+                    startActivity(starterActivityId)
+                } else {
+                    spendBankedStepsOnActivity(1)
+                }
+            }
             com.sparkborne.game.model.IntroQuestStep.ACCEPT_INTRO_QUEST -> {
-                if (_uiState.value.gameState.activeExpedition == null) {
+                if (game.activeExpedition == null) {
                     startContractFromTown(com.sparkborne.game.engine.SparkpediaEngine.INTRO_CONTRACT_ID)
                 } else {
                     selectTab(SparkborneTab.ACTIVITY)
@@ -679,8 +703,8 @@ class SparkborneViewModel(application: Application) : AndroidViewModel(applicati
             gameRepository.saveGameState(fresh)
             _uiState.update {
                 it.copy(
-                    selectedTab = SparkborneTab.WORLD,
-                    statusMessage = "Started fresh Level 0 journey! Follow the Intro Quest to claim your first Egg.",
+                    selectedTab = SparkborneTab.ACTIVITY,
+                    statusMessage = "Started a fresh Level 0 journey! Follow the Starter Quest on the Play tab.",
                     errorMessage = null,
                 )
             }

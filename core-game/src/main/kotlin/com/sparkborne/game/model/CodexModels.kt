@@ -32,39 +32,39 @@ enum class IntroQuestStep(
 ) {
     SYNC_SPARKY(
         stepNumber = 1,
-        title = "Attune the Conduit",
-        objective = "Sync your SparkyFitness telemetry to awaken your baseline stats.",
-        tip = "Tap ⚡ SYNC in the top bar (or configure your Cloudflare Tunnel URL & API key in the Sync tab). Pre-game syncs seed your baseline muscle & recovery stats while keeping you at Level 0.",
+        title = "Work Your First Task",
+        objective = "Start a Town Task in Emberhearth and spend your starter effort to earn Gold, Ore & XP.",
+        tip = "Your phone pedometer & Health Connect fill your effort banks as you move. You also start with starter reserves so you can jump straight in!",
     ),
     VISIT_EMBERHEARTH(
-        stepNumber = 2,
-        title = "Meet Bram Ironbrow",
-        objective = "Tap Emberhearth Outpost on the World Map and open Bram's Shop.",
-        tip = "Every city has its own shopkeeper, regional wares, repeatable step activities, and local contracts.",
+        stepNumber = 1,
+        title = "Work Your First Task",
+        objective = "Start a Town Task in Emberhearth and spend your starter effort to earn Gold, Ore & XP.",
+        tip = "Real-world steps, workouts, and water fill your effort reservoirs. Spend them on Town Tasks anytime you sit down to play.",
     ),
     START_FIRST_ACTIVITY(
-        stepNumber = 3,
-        title = "Honest Footsteps",
-        objective = "Start any repeatable Town Activity in Emberhearth Outpost.",
-        tip = "When you aren't traveling or delving, synced steps automatically grind your active town activity for Gold, Iron, Shards & XP.",
+        stepNumber = 1,
+        title = "Work Your First Task",
+        objective = "Start a Town Task in Emberhearth and spend your starter effort to earn Gold, Ore & XP.",
+        tip = "Real-world movement fills your effort reservoirs. Start Basalt Mining below and tap Spend to claim your first loot!",
     ),
     ACCEPT_INTRO_QUEST(
-        stepNumber = 4,
-        title = "The Ember Nest",
-        objective = "Accept 'The Ember Nest' intro delve contract to recover your first Monster Egg.",
-        tip = "Clear the Ember Nest delve (or complete its single skirmish) to claim your first Monster Egg and reach Level 1!",
+        stepNumber = 2,
+        title = "Clear 'The Ember Nest'",
+        objective = "Enter 'The Ember Nest' delve, defeat the Ash-Whelp, and claim your first Monster Egg!",
+        tip = "Use your starter Steps to reach each room and Energy to battle. Winning promotes you to Level 1 and unlocks your first companion egg!",
     ),
     COMPLETED(
-        stepNumber = 5,
+        stepNumber = 3,
         title = "Sparkborne Awakened",
-        objective = "You have claimed your first Monster Egg! Incubate it with Sleep & Hydration.",
-        tip = "Check Sparkpedia anytime to review mechanics, evolution branches, and newly discovered towns.",
+        objective = "You're Level 1 with your first Monster Egg! Move in real life to fuel tasks, delves & hatching.",
+        tip = "Open Sparkpedia anytime to check mechanics, towns, and companion evolutions.",
     ),
 }
 
 @Serializable
 data class IntroQuestState(
-    val currentStep: IntroQuestStep = IntroQuestStep.SYNC_SPARKY,
+    val currentStep: IntroQuestStep = IntroQuestStep.START_FIRST_ACTIVITY,
     val firstEggClaimed: Boolean = false,
 ) {
     val isComplete: Boolean

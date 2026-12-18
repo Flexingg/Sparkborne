@@ -113,6 +113,9 @@ class QuestActions(
     val clearFinishedDelve: () -> Unit = {},
     val spendOnDelve: () -> Unit = {},
     val openMap: () -> Unit = {},
+    val introAction: () -> Unit = {},
+    val openSync: () -> Unit = {},
+    val openGuide: () -> Unit = {},
 )
 
 /** Sprites for the quest screens. Foes and bosses are drawn procedurally from their names. */
@@ -138,6 +141,14 @@ fun bankColor(bank: ActionBankType): Color = when (bank) {
     ActionBankType.PULL_LEGS_VOLUME -> Color(0xFF4FD1C5)
     ActionBankType.HYDRATION_ML -> Color(0xFF3FC6E8)
     ActionBankType.CALORIES_BURNT -> Color(0xFFEF5D50)
+}
+
+private fun bankShortName(bank: ActionBankType): String = when (bank) {
+    ActionBankType.STEPS -> "STEPS"
+    ActionBankType.PUSH_VOLUME -> "PUSH"
+    ActionBankType.PULL_LEGS_VOLUME -> "PULL"
+    ActionBankType.HYDRATION_ML -> "WATER"
+    ActionBankType.CALORIES_BURNT -> "ENERGY"
 }
 
 fun compact(v: Int): String = when {
@@ -171,6 +182,7 @@ fun QuestHubScreen(
     actions: QuestActions,
     sprites: QuestSprites = QuestSprites(),
     previewWindow: String? = null,
+    healthConnectLinked: Boolean = false,
 ) {
     if (state.activeExpedition != null) {
         DelveScreen(state, errorMessage, actions, sprites)
@@ -201,6 +213,13 @@ fun QuestHubScreen(
         ) {
             Spacer(Modifier.height(2.dp))
             errorMessage?.let { ErrorScroll(it) }
+            if (!state.introQuest.isComplete) {
+                StarterQuestCard(
+                    state = state,
+                    healthConnectLinked = healthConnectLinked,
+                    actions = actions,
+                )
+            }
             TownVista(state, town, actions.openMap)
             Reservoirs(state) { window = HubWindow.Banks }
             QuestScroll(state, actions) { window = HubWindow.Task(it) }
@@ -245,6 +264,71 @@ fun ErrorScroll(text: String) {
             .pixelFrame(fill = Color(0xFF2B1417), edge = colors.crimsonHp, style = FrameStyle.PLATE, unit = 2.dp)
             .padding(10.dp),
     ) { Text8("⚠ $text", size = 11.sp, color = colors.crimsonHp) }
+}
+
+@Composable
+private fun StarterQuestCard(
+    state: GameState,
+    healthConnectLinked: Boolean,
+    actions: QuestActions,
+) {
+    val colors = RpgTheme.colors
+    val step = state.introQuest.currentStep
+    val stepNum = step.stepNumber.coerceIn(1, 2)
+    val isStepOne = step != com.sparkborne.game.model.IntroQuestStep.ACCEPT_INTRO_QUEST
+    val hasActiveTask = state.activeActivity != null
+
+    val ctaLabel = when {
+        !isStepOne -> "💀 ENTER THE EMBER NEST"
+        hasActiveTask -> "⚡ SPEND STARTER EFFORT"
+        else -> "⛏ START BASALT MINING"
+    }
+    val ctaColor = if (isStepOne) colors.vitalityEmerald else colors.crimsonHp
+
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .pixelFrame(fill = Color(0xFF231D14), edge = GoldTrim, rivet = GoldTrim)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text8(
+                "✦ STARTER QUEST · STEP $stepNum/2",
+                size = 9.sp,
+                color = GoldTrim,
+                weight = FontWeight.ExtraBold,
+                letterSpacing = 1.5.sp,
+                modifier = Modifier.weight(1f),
+            )
+            Text8(
+                "📖 Guide",
+                size = 9.sp,
+                color = colors.accentSecondary,
+                modifier = Modifier.clickable(onClick = actions.openGuide).padding(2.dp),
+            )
+        }
+        Text8(step.title.uppercase(), size = 14.sp, color = Color.White, weight = FontWeight.ExtraBold)
+        Text8(step.objective, size = 10.sp, color = colors.textPrimary, weight = FontWeight.Normal)
+        Text8(
+            "Loop: Move in real life → Spend effort on Tasks & Delves → Upgrade Hero & Hatch Eggs",
+            size = 9.sp,
+            color = colors.textMuted,
+            italic = true,
+            weight = FontWeight.Normal,
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            PixelButton(ctaLabel, ctaColor, small = true, onClick = actions.introAction)
+            if (!healthConnectLinked) {
+                Text8(
+                    "💠 Link Health Connect",
+                    size = 9.sp,
+                    color = colors.accentSecondary,
+                    modifier = Modifier.clickable(onClick = actions.openSync).padding(horizontal = 4.dp, vertical = 4.dp),
+                )
+            }
+        }
+    }
 }
 
 // =============================================================================================
@@ -399,23 +483,37 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawTownScene(town:
 @Composable
 private fun Reservoirs(state: GameState, onOpen: () -> Unit) {
     val colors = RpgTheme.colors
-    Row(
+    Column(
         Modifier
             .fillMaxWidth()
             .pixelFrame(fill = Color(0xFF15121A), edge = Color(0xFF6B4A2C), rivet = GoldTrim)
             .clickable(onClick = onOpen)
             .padding(horizontal = 6.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        ActionBankType.entries.forEach { bank ->
-            val bal = ActionBankManager.balanceOf(state.player, bank)
-            val cap = ActionBankManager.capacityOf(state.player, bank).coerceAtLeast(1)
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Box {
-                    Vial(bal.toFloat() / cap, bankColor(bank), Modifier.size(width = 34.dp, height = 46.dp))
-                    com.sparkborne.app.ui.hero.AlertPip(if (bal >= cap) 1 else 0, Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-4).dp), label = "FULL")
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text8("EFFORT BANKS", size = 8.sp, color = GoldTrim, weight = FontWeight.ExtraBold, letterSpacing = 1.5.sp)
+            Text8("tap to inspect ▸", size = 8.sp, color = colors.textMuted)
+        }
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+        ) {
+            ActionBankType.entries.forEach { bank ->
+                val bal = ActionBankManager.balanceOf(state.player, bank)
+                val cap = ActionBankManager.capacityOf(state.player, bank).coerceAtLeast(1)
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box {
+                        Vial(bal.toFloat() / cap, bankColor(bank), Modifier.size(width = 34.dp, height = 44.dp))
+                        com.sparkborne.app.ui.hero.AlertPip(if (bal >= cap) 1 else 0, Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-4).dp), label = "FULL")
+                    }
+                    Text8("${bank.icon}${compact(bal)}", size = 9.sp, color = if (bal > 0) colors.textPrimary else colors.textMuted, maxLines = 1)
+                    Text8(bankShortName(bank), size = 7.sp, color = bankColor(bank).copy(alpha = 0.85f), letterSpacing = 0.5.sp, maxLines = 1)
                 }
-                Text8("${bank.icon}${compact(bal)}", size = 9.sp, color = if (bal > 0) colors.textPrimary else colors.textMuted, maxLines = 1)
             }
         }
     }

@@ -93,8 +93,19 @@ fun CharacterScreen(
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             val attention = attentionOf(state)
+            val p = state.player
+            val visiblePages = remember(p.level, p.skillXp, p.skillChests, p.talents, p.discoveredCollectibleIds, attention.talentPoints) {
+                buildList {
+                    add(CharacterPage.GEAR)
+                    if (p.level >= 1 || p.skillXp.values.any { it > 0 } || p.totalSkillChests() > 0) add(CharacterPage.SKILLS)
+                    if (p.level >= 1 || attention.talentPoints > 0 || p.talents.ranks.isNotEmpty()) add(CharacterPage.TALENTS)
+                    add(CharacterPage.SPELLS)
+                    if (p.level >= 2 || p.discoveredCollectibleIds.isNotEmpty()) add(CharacterPage.RELICS)
+                }
+            }
+            if (page !in visiblePages) page = CharacterPage.GEAR
             BannerTabs(
-                CharacterPage.entries,
+                visiblePages,
                 page,
                 { it.label },
                 { it.glyph },
@@ -271,43 +282,74 @@ private fun GearPage(
         }
     }
 
+    val showToolbelt = p.level >= 1 || p.ownedToolIds.isNotEmpty()
+    val showLoadouts = p.level >= 2 || p.gearSets.isNotEmpty() || p.ownedWeaponIds.size > 1 || p.ownedArmorIds.size > 1
+    val showStrength = p.level >= 1 || p.muscleStrengthXp.values.any { it > 0.0 }
+
     // Toolbelt
-    RuneHeader("TOOLBELT", color = colors.vitalityEmerald, trailing = "${p.equippedToolIds.size}/${p.maxToolbeltSlots()}")
-    Toolbelt(state, open)
+    if (showToolbelt) {
+        RuneHeader("TOOLBELT", color = colors.vitalityEmerald, trailing = "${p.equippedToolIds.size}/${p.maxToolbeltSlots()}")
+        Toolbelt(state, open)
+    }
 
     // Loadouts
-    RuneHeader("LOADOUTS", color = GoldTrim)
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-        LOADOUT_NAMES.forEachIndexed { idx, name ->
-            val saved = p.gearSets.firstOrNull { it.slotIndex == idx }
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.clickable { open(Inspect.Loadout(idx)) }.alpha(if (saved != null) 1f else 0.55f),
-            ) {
-                BannerFlag(name.first().toString(), if (saved != null) GoldTrim else colors.pixelBorderBright, 62.dp)
-                Text8(name.uppercase(), size = 9.sp, color = if (saved != null) GoldTrim else colors.textMuted, letterSpacing = 1.5.sp)
+    if (showLoadouts) {
+        RuneHeader("LOADOUTS", color = GoldTrim)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            LOADOUT_NAMES.forEachIndexed { idx, name ->
+                val saved = p.gearSets.firstOrNull { it.slotIndex == idx }
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.clickable { open(Inspect.Loadout(idx)) }.alpha(if (saved != null) 1f else 0.55f),
+                ) {
+                    BannerFlag(name.first().toString(), if (saved != null) GoldTrim else colors.pixelBorderBright, 62.dp)
+                    Text8(name.uppercase(), size = 9.sp, color = if (saved != null) GoldTrim else colors.textMuted, letterSpacing = 1.5.sp)
+                }
             }
         }
     }
 
     // Strength sigils
-    val weapon = GameCatalog.weaponById(p.equippedWeaponId)
-    RuneHeader("STRENGTH SIGILS", color = colors.accentPrimary)
-    val tracked = MuscleGroup.entries.filter { it != MuscleGroup.OTHER }
-    tracked.chunked(4).forEach { row ->
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            row.forEach { g ->
-                val (rank, _, frac) = muscleProgress(p, g)
-                val lit = g in weapon.weaponClass.scalingMuscles
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.width(76.dp).clickable { open(Inspect.Muscle(g)) },
-                ) {
-                    MuscleSigil(rank, frac, if (lit) colors.accentPrimary else colors.accentSecondary, 56.dp, lit)
-                    Text8(g.displayName.uppercase(), size = 8.sp, color = if (lit) colors.accentPrimary else colors.textMuted, maxLines = 1, letterSpacing = 1.sp)
+    if (showStrength) {
+        val weapon = GameCatalog.weaponById(p.equippedWeaponId)
+        RuneHeader("STRENGTH SIGILS", color = colors.accentPrimary)
+        val tracked = MuscleGroup.entries.filter { it != MuscleGroup.OTHER }
+        tracked.chunked(4).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                row.forEach { g ->
+                    val (rank, _, frac) = muscleProgress(p, g)
+                    val lit = g in weapon.weaponClass.scalingMuscles
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.width(76.dp).clickable { open(Inspect.Muscle(g)) },
+                    ) {
+                        MuscleSigil(rank, frac, if (lit) colors.accentPrimary else colors.accentSecondary, 56.dp, lit)
+                        Text8(g.displayName.uppercase(), size = 8.sp, color = if (lit) colors.accentPrimary else colors.textMuted, maxLines = 1, letterSpacing = 1.sp)
+                    }
                 }
+                repeat(4 - row.size) { Spacer(Modifier.width(76.dp)) }
             }
-            repeat(4 - row.size) { Spacer(Modifier.width(76.dp)) }
+        }
+    }
+
+    if (!showToolbelt || !showLoadouts) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .pixelFrame(fill = Color(0xFF1A1722), edge = colors.pixelBorderBright, style = FrameStyle.PLATE, unit = 2.dp)
+                .padding(10.dp),
+        ) {
+            Text8(
+                if (p.level < 1) {
+                    "✦ UNLOCKS AT LV. 1: Skills, Talents, Toolbelt & Strength Sigils · LV. 2: Loadouts & Relics"
+                } else {
+                    "✦ UNLOCKS AT LV. 2: Gear Loadouts & Relics Museum"
+                },
+                size = 9.sp,
+                color = colors.textMuted,
+                align = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }

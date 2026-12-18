@@ -20,17 +20,18 @@ import java.time.LocalDate
 class SparkpediaAndIntroTest {
 
     @Test
-    fun `fresh start is strictly Level 0 with no quests done, no pets, and no eggs even after initial Sparky sync`() {
+    fun `fresh start is strictly Level 0 with starter steps and no SparkyFitness gate`() {
         val fresh = GameCatalog.initialGameState()
         assertEquals(0, fresh.player.level)
         assertEquals(0, fresh.player.xp)
+        assertEquals(GameCatalog.STARTER_STEPS, fresh.player.savedSteps)
         assertTrue(fresh.monsters.isEmpty())
         assertTrue(fresh.eggs.isEmpty())
         assertNull(fresh.activeMonsterId)
         assertTrue(fresh.completedContractIds.isEmpty())
-        assertEquals(IntroQuestStep.SYNC_SPARKY, fresh.introQuest.currentStep)
+        assertEquals(IntroQuestStep.START_FIRST_ACTIVITY, fresh.introQuest.currentStep)
 
-        // Syncing SparkyFitness before starting quests seeds baseline stats/buffs only
+        // Syncing telemetry before starting quests seeds baseline stats/buffs only
         val snap = TelemetryNormalizer.normalize(
             date = "2026-11-22",
             dailySummary = null,
@@ -45,36 +46,23 @@ class SparkpediaAndIntroTest {
         assertTrue(synced.monsters.isEmpty())
         assertTrue(synced.eggs.isEmpty())
         assertTrue(synced.completedContractIds.isEmpty())
-        assertEquals(IntroQuestStep.VISIT_EMBERHEARTH, synced.introQuest.currentStep)
+        assertEquals(IntroQuestStep.START_FIRST_ACTIVITY, synced.introQuest.currentStep)
         assertTrue("guide_telemetry_map" in synced.unlockedCodexIds)
     }
 
     @Test
-    fun `completing intro quest promotes Level 0 to Level 1 and awards first Monster Egg`() {
+    fun `completing intro quest works out-of-the-box with starter reserves and promotes to Level 1`() {
         val startDate = LocalDate.of(2026, 11, 22)
         var state = GameCatalog.initialGameState()
 
-        // Step 1 -> 2 -> 3
-        state = SparkpediaEngine.onTelemetrySynced(state)
-        state = SparkpediaEngine.onVisitedShop(state)
+        // Step 1: Start first Town Task directly (no SparkyFitness required)
         state = WorldManager.startActivity(state, "act_ember_mining").getOrThrow()
         assertEquals(IntroQuestStep.ACCEPT_INTRO_QUEST, state.introQuest.currentStep)
 
-        // Step 4: Accept & clear "The Ember Nest" (2 nodes x 750 steps = 1500 steps)
+        // Step 2: Accept & clear "The Ember Nest" using starter 1,500 steps + 300 kcal reserve!
         state = ExpeditionManager.startExpedition(state, SparkpediaEngine.INTRO_CONTRACT_ID, startDate).getOrThrow()
 
-        var prevSnap = TelemetryNormalizer.normalize(startDate.toString(), null, null, emptyList(), 1_000L)
         for (i in 0 until 2) {
-            val snap = TelemetryNormalizer.normalize(
-                date = startDate.toString(),
-                dailySummary = null,
-                checkIn = CheckInMeasurementDto(entryDate = startDate.toString(), steps = (i + 1) * 750.0),
-                sleepEntries = emptyList(),
-                syncedAtEpochMs = 2_000L + i,
-            )
-            val delta = SnapshotIdempotency.computeDelta(if (i == 0) null else prevSnap, snap)
-            prevSnap = snap
-            state = TelemetryRulesEngine.applyTelemetry(state, snap, delta, null).state
             state = com.sparkborne.game.engine.StepBankManager.spendBankedStepsOnDelve(state).getOrThrow()
             state = ExpeditionManager.enterCurrentNode(state).getOrThrow()
 
@@ -90,5 +78,14 @@ class SparkpediaAndIntroTest {
         assertEquals(1, state.eggs.size)
         assertEquals("Warm Ember Egg", state.eggs.single().name)
         assertTrue("guide_eggs_evolution" in state.unlockedCodexIds)
+    }
+
+    @Test
+    fun `legacy saves on SYNC_SPARKY advance straight to intro delve when starting an activity`() {
+        val legacy = GameCatalog.initialGameState().copy(
+            introQuest = com.sparkborne.game.model.IntroQuestState(currentStep = IntroQuestStep.SYNC_SPARKY),
+        )
+        val started = WorldManager.startActivity(legacy, "act_ember_mining").getOrThrow()
+        assertEquals(IntroQuestStep.ACCEPT_INTRO_QUEST, started.introQuest.currentStep)
     }
 }

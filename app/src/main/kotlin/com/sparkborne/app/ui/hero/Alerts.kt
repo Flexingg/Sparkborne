@@ -73,16 +73,26 @@ fun upgradeAvailable(state: GameState, slot: GearSlot): Boolean {
 
 fun attentionOf(state: GameState): Attention {
     val p = state.player
+    val showTools = p.level >= 1 || p.ownedToolIds.isNotEmpty()
+    val showBrewing = p.level >= 1 || p.materials.values.any { it > 0 } || p.consumables.values.any { it > 0 }
     val upgrades = GearSlot.entries.count { upgradeAvailable(state, it) } +
-        ToolbeltEngine.tools.count { it.id !in p.ownedToolIds && affordable(p, it.forgeGoldCost, it.forgeIronCost, it.forgeShardsCost) && p.equippedToolIds.size < p.maxToolbeltSlots() }.coerceAtMost(1)
-    val brewable = CraftingEngine.recipes.count { r ->
-        p.gold >= r.goldCost && r.requiredMaterials.all { (m, n) -> (p.materials[m] ?: 0) >= n }
+        if (showTools) {
+            ToolbeltEngine.tools.count { it.id !in p.ownedToolIds && affordable(p, it.forgeGoldCost, it.forgeIronCost, it.forgeShardsCost) && p.equippedToolIds.size < p.maxToolbeltSlots() }.coerceAtMost(1)
+        } else {
+            0
+        }
+    val brewable = if (showBrewing) {
+        CraftingEngine.recipes.count { r ->
+            p.gold >= r.goldCost && r.requiredMaterials.all { (m, n) -> (p.materials[m] ?: 0) >= n }
+        }
+    } else {
+        0
     }
     val full = ActionBankType.entries.filter { b ->
         val cap = ActionBankManager.capacityOf(p, b)
         cap > 0 && ActionBankManager.balanceOf(p, b) >= cap
     }
-    val idle = state.activeActivity == null && state.activeTravel == null && state.activeExpedition == null
+    val idle = state.introQuest.isComplete && state.activeActivity == null && state.activeTravel == null && state.activeExpedition == null
     return Attention(
         talentPoints = TalentEngine.pointsAvailable(p),
         chests = p.totalSkillChests(),

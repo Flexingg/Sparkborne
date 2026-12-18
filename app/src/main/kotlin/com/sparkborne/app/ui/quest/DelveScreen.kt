@@ -273,6 +273,19 @@ private fun ChamberCard(state: GameState, node: DelveNode, actions: QuestActions
             enabled = node.isUnlocked,
             onClick = actions.enterNode,
         )
+        if (!state.introQuest.isComplete) {
+            Text8(
+                if (node.isUnlocked) {
+                    "Tip: Entering a battle spends 🔥 Energy. Strike, cast Spells, or Guard to win!"
+                } else {
+                    "Tip: Tap Spend Banked Steps above to walk to this room."
+                },
+                size = 9.sp,
+                color = colors.textMuted,
+                align = TextAlign.Center,
+                italic = true,
+            )
+        }
     }
 }
 

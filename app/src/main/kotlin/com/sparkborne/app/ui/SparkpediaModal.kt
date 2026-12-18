@@ -259,7 +259,7 @@ fun IntroQuestBanner(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "✦ INTRO QUEST (${step.stepNumber}/4) · ${step.title.uppercase()}",
+                        text = "✦ STARTER QUEST (${step.stepNumber.coerceAtMost(2)}/2) · ${step.title.uppercase()}",
                         fontSize = 10.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.ExtraBold,
@@ -288,8 +288,8 @@ fun IntroQuestBanner(
                     }
                     RpgActionButton(
                         text = when (step) {
-                            IntroQuestStep.SYNC_SPARKY -> "SYNC"
-                            IntroQuestStep.VISIT_EMBERHEARTH -> "MAP"
+                            IntroQuestStep.SYNC_SPARKY,
+                            IntroQuestStep.VISIT_EMBERHEARTH,
                             IntroQuestStep.START_FIRST_ACTIVITY -> "START"
                             IntroQuestStep.ACCEPT_INTRO_QUEST -> "DELVE"
                             IntroQuestStep.COMPLETED -> "CODEX"

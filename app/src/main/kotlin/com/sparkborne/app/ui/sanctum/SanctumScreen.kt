@@ -162,7 +162,11 @@ internal fun splashScene(id: SplashStyleId): SplashScene = when (id) {
  * The Sanctum: the game-styled home for health data, sync sources and options.
  */
 @Composable
-fun SanctumScreen(state: SanctumState, actions: SanctumActions, initialPage: SanctumPage = SanctumPage.CHRONICLE) {
+fun SanctumScreen(
+    state: SanctumState,
+    actions: SanctumActions,
+    initialPage: SanctumPage = if (state.snapshots.isEmpty() && !state.hcHasAny) SanctumPage.LEYLINES else SanctumPage.CHRONICLE,
+) {
     var page by remember { mutableStateOf(initialPage) }
     Column(Modifier.fillMaxSize()) {
         BannerTabs(SanctumPage.entries, page, { it.label }, { it.glyph }) { page = it }
@@ -659,73 +663,98 @@ private fun LeyLinesPage(state: SanctumState, actions: SanctumActions) {
         }
     }
 
-    // SparkyFitness sky relay
+    // Optional advanced sources (SparkyFitness self-hosted server & multi-year history backfill)
     val hasCreds = state.baseUrl.isNotBlank() && state.apiKey.isNotBlank()
-    var editing by remember { mutableStateOf(!hasCreds) }
-    RuneHeader("SKY RELAY", color = LeyBlue, trailing = if (hasCreds) "LINKED" else "UNLINKED")
+    var showAdvanced by remember(hasCreds) { mutableStateOf(hasCreds || state.backfillProgress != null) }
+
     Box(
         Modifier
             .fillMaxWidth()
-            .pixelFrame(fill = Color(0xFF0E1620), edge = LeyBlue.mixWith(colors.pixelBorder, 0.5f), rivet = LeyBlue)
-            .padding(14.dp),
+            .pixelFrame(fill = Color(0xFF141822), edge = colors.pixelBorderBright, style = FrameStyle.PLATE, unit = 2.dp)
+            .clickable { showAdvanced = !showAdvanced }
+            .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                RelayTower(state.isSyncing, hasCreds, Modifier.size(width = 70.dp, height = 96.dp))
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text8("SPARKYFITNESS", size = 13.sp, color = LeyBlue, weight = FontWeight.ExtraBold, letterSpacing = 2.sp)
-                    Text8("Backup relay for meals, water, goals & Liftosaur lifting.", size = 10.sp, color = colors.textMuted)
-                    Text8(
-                        if (hasCreds) state.baseUrl.removePrefix("https://").removeSuffix("/") else "No relay address set",
-                        size = 10.sp,
-                        color = if (hasCreds) colors.textPrimary else colors.textMuted,
-                        maxLines = 1,
-                    )
-                    Text8(
-                        if (editing) "▾ hide relay runes" else "▸ edit relay runes",
-                        size = 10.sp,
-                        color = LeyBlue,
-                        modifier = Modifier.clickable { editing = !editing }.padding(vertical = 2.dp),
-                    )
-                }
-            }
-            if (editing) {
-                PixelTextField(state.baseUrl, actions.onBaseUrlChange, "RELAY ADDRESS", "https://fitness.yourdomain.com")
-                PixelTextField(state.apiKey, actions.onApiKeyChange, "RELAY SIGIL (API KEY)", "x-api-key", secret = true)
-            }
-            if (state.isSyncing) SyncRunes()
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
-                PixelButton("PING", colors.pixelBorderBright, enabled = !state.isSyncing, small = true, onClick = actions.onPing)
-                PixelButton("⚡ SYNC TODAY", LeyBlue, enabled = !state.isSyncing, small = true, onClick = actions.onSyncToday)
-                PixelButton("SYNC 14D", colors.accentSecondary, enabled = !state.isSyncing, small = true, onClick = actions.onSync14Days)
-            }
-            state.statusMessage?.let { Text8("⚡ $it", size = 10.sp, color = colors.vitalityEmerald) }
-            state.errorMessage?.let { Text8("⚠ $it", size = 10.sp, color = colors.crimsonHp) }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text8(
+                "⚙ ADVANCED: SPARKYFITNESS SERVER & HISTORY",
+                size = 9.sp,
+                color = LeyBlue,
+                weight = FontWeight.ExtraBold,
+                letterSpacing = 1.sp,
+                modifier = Modifier.weight(1f),
+            )
+            Text8(if (showAdvanced) "▾" else "▸", size = 11.sp, color = colors.textMuted)
         }
     }
 
-    // Chronomancy backfill
-    RuneHeader("CHRONOMANCY", color = GoldTrim)
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .pixelFrame(fill = Color(0xFF1A1610), edge = GoldTrim.mixWith(colors.pixelBorder, 0.5f), rivet = GoldTrim)
-            .padding(14.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Hourglass(running = state.backfillProgress != null, progress = state.backfillProgress ?: 0f, modifier = Modifier.size(width = 60.dp, height = 90.dp))
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text8("Pull years of history into your averages and strength sigils without flooding today's step bank.", size = 10.sp, color = colors.textMuted)
-                val running = state.backfillProgress != null
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    PixelButton("1 YR", GoldTrim, enabled = !running, small = true) { actions.onRunBackfill(1) }
-                    PixelButton("3 YRS", GoldTrim, enabled = !running, small = true) { actions.onRunBackfill(3) }
-                    PixelButton("ALL", GoldTrim, enabled = !running, small = true) { actions.onRunBackfill(5) }
+    if (showAdvanced) {
+        // SparkyFitness sky relay
+        var editing by remember { mutableStateOf(!hasCreds) }
+        RuneHeader("SKY RELAY", color = LeyBlue, trailing = if (hasCreds) "LINKED" else "OPTIONAL")
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .pixelFrame(fill = Color(0xFF0E1620), edge = LeyBlue.mixWith(colors.pixelBorder, 0.5f), rivet = LeyBlue)
+                .padding(14.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    RelayTower(state.isSyncing, hasCreds, Modifier.size(width = 70.dp, height = 96.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text8("SPARKYFITNESS", size = 13.sp, color = LeyBlue, weight = FontWeight.ExtraBold, letterSpacing = 2.sp)
+                        Text8("Optional self-hosted relay for Liftosaur lifting & cloud backup.", size = 10.sp, color = colors.textMuted)
+                        Text8(
+                            if (hasCreds) state.baseUrl.removePrefix("https://").removeSuffix("/") else "Not configured (optional)",
+                            size = 10.sp,
+                            color = if (hasCreds) colors.textPrimary else colors.textMuted,
+                            maxLines = 1,
+                        )
+                        Text8(
+                            if (editing) "▾ hide relay runes" else "▸ edit relay runes",
+                            size = 10.sp,
+                            color = LeyBlue,
+                            modifier = Modifier.clickable { editing = !editing }.padding(vertical = 2.dp),
+                        )
+                    }
                 }
-                state.backfillProgress?.let { SegmentBar(it, GoldTrim, Modifier.fillMaxWidth(), segments = 16, height = 12.dp, label = "${(it * 100).roundToInt()}%") }
-                state.backfillStatus?.let { Text8(it, size = 9.sp, color = colors.accentSecondary) }
+                if (editing) {
+                    PixelTextField(state.baseUrl, actions.onBaseUrlChange, "RELAY ADDRESS", "https://fitness.yourdomain.com")
+                    PixelTextField(state.apiKey, actions.onApiKeyChange, "RELAY SIGIL (API KEY)", "x-api-key", secret = true)
+                }
+                if (state.isSyncing) SyncRunes()
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+                    PixelButton("PING", colors.pixelBorderBright, enabled = !state.isSyncing, small = true, onClick = actions.onPing)
+                    PixelButton("⚡ SYNC TODAY", LeyBlue, enabled = !state.isSyncing, small = true, onClick = actions.onSyncToday)
+                    PixelButton("SYNC 14D", colors.accentSecondary, enabled = !state.isSyncing, small = true, onClick = actions.onSync14Days)
+                }
+                state.statusMessage?.let { Text8("⚡ $it", size = 10.sp, color = colors.vitalityEmerald) }
+                state.errorMessage?.let { Text8("⚠ $it", size = 10.sp, color = colors.crimsonHp) }
+            }
+        }
+
+        // Chronomancy backfill
+        RuneHeader("HISTORY BACKFILL", color = GoldTrim)
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .pixelFrame(fill = Color(0xFF1A1610), edge = GoldTrim.mixWith(colors.pixelBorder, 0.5f), rivet = GoldTrim)
+                .padding(14.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Hourglass(running = state.backfillProgress != null, progress = state.backfillProgress ?: 0f, modifier = Modifier.size(width = 60.dp, height = 90.dp))
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text8("Pull years of history into your averages and strength sigils without flooding today's step bank.", size = 10.sp, color = colors.textMuted)
+                    val running = state.backfillProgress != null
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        PixelButton("1 YR", GoldTrim, enabled = !running, small = true) { actions.onRunBackfill(1) }
+                        PixelButton("3 YRS", GoldTrim, enabled = !running, small = true) { actions.onRunBackfill(3) }
+                        PixelButton("ALL", GoldTrim, enabled = !running, small = true) { actions.onRunBackfill(5) }
+                    }
+                    state.backfillProgress?.let { SegmentBar(it, GoldTrim, Modifier.fillMaxWidth(), segments = 16, height = 12.dp, label = "${(it * 100).roundToInt()}%") }
+                    state.backfillStatus?.let { Text8(it, size = 9.sp, color = colors.accentSecondary) }
+                }
             }
         }
     }
